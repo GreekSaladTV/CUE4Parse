@@ -70,16 +70,10 @@ public sealed partial class Aion2DatFileEncryption
         return hasher.Finalize().AsSpan().ToArray();
     }
 
-    private static (EEncryptionType EncryptionType, int RawSize, int PackedSize, int AlignedSize) ReadCompressedHeader(ReadOnlySpan<byte> data)
+    private static byte[] ComputeVersionPermutation()
     {
-        if (!_useHeaderPermutation)
-            return ((EEncryptionType) BinaryPrimitives.ReadInt32LittleEndian(data[4..]),
-                BinaryPrimitives.ReadInt32LittleEndian(data[12..]),
-                BinaryPrimitives.ReadInt32LittleEndian(data),
-                BinaryPrimitives.ReadInt32LittleEndian(data[8..]));
-
         // Versioned L10N and compressed data tables share the same field permutation.
-        Span<byte> permutation = stackalloc byte[] { 0, 1, 2, 3 };
+        var permutation = new byte[] { 0, 1, 2, 3 };
         Span<byte> input = stackalloc byte[12];
         BinaryPrimitives.WriteUInt64LittleEndian(input, _headerPermutationRoot);
         BinaryPrimitives.WriteInt32LittleEndian(input[8..], 0x51);
@@ -92,6 +86,18 @@ public sealed partial class Aion2DatFileEncryption
             (permutation[i], permutation[other]) = (permutation[other], permutation[i]);
         }
 
+        return permutation;
+    }
+
+    private static (EEncryptionType EncryptionType, int RawSize, int PackedSize, int AlignedSize) ReadCompressedHeader(ReadOnlySpan<byte> data)
+    {
+        if (!_useHeaderPermutation)
+            return ((EEncryptionType) BinaryPrimitives.ReadInt32LittleEndian(data[4..]),
+                BinaryPrimitives.ReadInt32LittleEndian(data[12..]),
+                BinaryPrimitives.ReadInt32LittleEndian(data),
+                BinaryPrimitives.ReadInt32LittleEndian(data[8..]));
+
+        var permutation = ComputeVersionPermutation();
         Span<int> fields = stackalloc int[4];
         for (var i = 0; i < fields.Length; i++)
             fields[permutation[i]] = BinaryPrimitives.ReadInt32LittleEndian(data[(i * sizeof(int))..]);

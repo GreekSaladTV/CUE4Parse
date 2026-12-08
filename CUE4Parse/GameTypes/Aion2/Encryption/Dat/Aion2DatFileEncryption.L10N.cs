@@ -19,21 +19,12 @@ public sealed partial class Aion2DatFileEncryption
 
         var headerBytes = Ar.ReadArray<byte>(0x10);
         FAion2DatFileArchive.DecryptData(headerBytes, DeriveHeaderKey(seed, EHeaderType.Localization));
-        var header = ReadCompressedHeader(headerBytes);
-        if (header.EncryptionType != EEncryptionType.CompressedAES)
-            throw new ParserException($"Unsupported AION2 L10N encryption type '{header.EncryptionType}'");
-        if (header.AlignedSize <= 0 || header.AlignedSize > Ar.Length - Ar.Position ||
-            header.PackedSize <= 0 || header.PackedSize > header.AlignedSize - 0x20 || header.RawSize <= 0)
-            throw new ParserException("Invalid AION2 L10N payload sizes");
+        if (!LooksCompressed(headerBytes))
+            throw new ParserException($"Unsupported AION2 L10N encryption type '{ReadCompressedHeader(headerBytes).EncryptionType}'");
         if (!AesKeys.TryGetValue(seed, out var key))
             throw new ParserException("AION2 L10N encryption key not found in manifest");
 
-        var encryptedMemory = Ar.ReadMemory(header.AlignedSize);
-        if (!MemoryMarshal.TryGetArray(encryptedMemory, out ArraySegment<byte> encrypted))
-            throw new ParserException("AION2 L10N payload is not backed by an array");
-
-        var decrypted = encrypted.Decrypt(key);
-        return DecodeLz4Payload(decrypted, header.PackedSize, header.RawSize, "L10N");
+        return DecryptCompressedPayload(headerBytes, Ar, key, "L10N");
     }
 
     private static string GetL10NLocale(string filePath)

@@ -27,6 +27,26 @@ public sealed partial class Aion2DatFileEncryption
         if (!AesKeys.TryGetValue(seed, out var key))
             throw new ParserException($"AION2 data table content key not found for '{filePath}'");
 
+        var headerStart = Ar.Position;
+        if (Ar.Length - headerStart >= 0x10)
+        {
+            var compressedBytes = Ar.ReadArray<byte>(0x10);
+            FAion2DatFileArchive.DecryptData(compressedBytes, DeriveHeaderKey(seed, EHeaderType.CompressedDataTable));
+            if (LooksCompressed(compressedBytes))
+            {
+                try
+                {
+                    return DecryptCompressedPayload(compressedBytes, Ar, key, "compressed data table");
+                }
+                catch (ParserException) when (ReadCompressedHeader(compressedBytes).EncryptionType != EEncryptionType.CompressedAES)
+                {
+                    // a stream table whose header happened to contain a 2: fall through
+                }
+            }
+
+            Ar.Position = headerStart;
+        }
+
         var header = new FDataTableHeader(Ar, seed);
         return header.EncryptionType switch
         {
