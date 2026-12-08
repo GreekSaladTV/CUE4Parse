@@ -14,6 +14,10 @@ public static class FAion2AtbkContainer
         BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan((int) position)) == Magic;
 
     public static byte[] Decode(byte[] data, int position, string tableName)
+        => Decode(data, position, tableName, out _);
+
+    /// <summary>Same as <see cref="Decode(byte[],int,string)"/>, also returning each row's byte size.</summary>
+    public static byte[] Decode(byte[] data, int position, string tableName, out int[] rowSizesOut)
     {
         var hdr = data.AsSpan(position, HeaderSize);
         var version = BinaryPrimitives.ReadUInt32LittleEndian(hdr[4..]);
@@ -71,6 +75,7 @@ public static class FAion2AtbkContainer
             dst += rawSize;
         }
 
+        rowSizesOut = rowSizes;
         if (row != rowCount || dst != output.Length)
             throw new ParserException($"AION2 ATBK {tableName}: rows {row}/{rowCount}, bytes {dst}/{output.Length}");
         return output;
