@@ -88,9 +88,9 @@ public sealed partial class Aion2DatFileEncryption
 
     private static byte[] DecryptCompressedDataTable(GenericBufferReader Ar, FDataTableHeader header, FAesKey key)
     {
-        if (header.AlignedSize < 0x20 || header.AlignedSize > Ar.Length - Ar.Position ||
+        if (header.AlignedSize < 0x10 || header.AlignedSize > Ar.Length - Ar.Position ||
             header.AlignedSize % AesHelper.ALIGN != 0 || header.PackedSize <= 0 ||
-            header.PackedSize > header.AlignedSize - 0x20 || header.RawSize <= 0)
+            header.PackedSize > header.AlignedSize || header.RawSize <= 0)
             throw new ParserException("Invalid AION2 compressed data table payload sizes");
 
         var encryptedMemory = Ar.ReadMemory(header.AlignedSize);
@@ -101,7 +101,9 @@ public sealed partial class Aion2DatFileEncryption
         return DecodeLz4Payload(decrypted, header.PackedSize, header.RawSize, "data table");
     }
 
-    private static readonly int[] _payloadOffsets = [0x20, 0x30];
+    // 0x10: TW b_c8cbcc16c203 (16-byte prefix, AlignedSize = align16(Packed) + 0x10).
+    // Only an exact decode to RawSize is accepted, so extra candidates are safe.
+    private static readonly int[] _payloadOffsets = [0x10, 0x20, 0x30, 0x00];
 
     private static byte[] DecodeLz4Payload(byte[] decrypted, int packedSize, int rawSize, string what)
     {

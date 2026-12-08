@@ -69,8 +69,12 @@ public sealed partial class Aion2DatFileEncryption
 
             if (fields[0] != (int) EEncryptionType.CompressedAES) continue;
             int raw = fields[1], packed = fields[2], aligned = fields[3];
-            if (aligned < 0x20 || aligned > remaining || aligned % 16 != 0 ||
-                packed <= 0 || packed > aligned - 0x20 || raw <= 0 || raw > 1 << 30)
+            // Payload offset (0x00/0x10/0x20/0x30) is resolved by DecodeLz4Payload, which skips
+            // offsets that don't fit and only accepts an exact decode to RawSize. TW b_c8cbcc16c203
+            // has AlignedSize == align16(PackedSize) + 0x10, so the old "packed <= aligned - 0x20"
+            // bound rejected every table.
+            if (aligned < 0x10 || aligned > remaining || aligned % 16 != 0 ||
+                packed <= 0 || packed > aligned || raw <= 0 || raw > 1 << 30)
                 continue;
 
             if (!decrypted.TryGetValue(aligned, out var plain))
@@ -100,6 +104,9 @@ public sealed partial class Aion2DatFileEncryption
         }
 
         Ar.Position = start;
-        throw new ParserException($"Invalid AION2 {what} payload sizes (no header field order decodes; reads=[{reads[0]},{reads[1]},{reads[2]},{reads[3]}] remaining={remaining} derived=[{string.Join(",", GetDerivedPermutation())}])");
+        var head = decrypted.Count > 0
+            ? " plain[0..48]=" + Convert.ToHexString(decrypted.Values.First().AsSpan(0, Math.Min(48, decrypted.Values.First().Length)))
+            : "";
+        throw new ParserException($"Invalid AION2 {what} payload sizes (no header field order decodes; reads=[{reads[0]},{reads[1]},{reads[2]},{reads[3]}] remaining={remaining} derived=[{string.Join(",", GetDerivedPermutation())}]{head})");
     }
 }
